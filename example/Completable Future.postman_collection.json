@@ -1,0 +1,549 @@
+{
+  "info": {
+    "_postman_id": "c03b21a9-c8c4-4ea7-9e24-e1f6d1acc027",
+    "name": "Completable Future",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "30666916",
+    "_collection_link": "https://go.postman.co/collection/30666916-c03b21a9-c8c4-4ea7-9e24-e1f6d1acc027?source=collection_link"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Orders",
+      "item": [
+        {
+          "name": "Caso feliz - Orden exitosa",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status es 201', function() { pm.response.to.have.status(201); });",
+                  "var json = pm.response.json();",
+                  "pm.test('Tiene processingTimeMillis', function() { pm.expect(json.processingTimeMillis).to.be.a('number'); });",
+                  "console.log('[ORDEN] processingTimeMillis: ' + json.processingTimeMillis + 'ms');",
+                  "",
+                  "pm.sendRequest(pm.collectionVariables.get('baseUrl') + '/actuator/metrics/order.executor.active', function(err, res) {",
+                  "    if (!res) { console.log('[HILOS] Error al obtener métricas'); return; }",
+                  "    console.log('[HILOS] Activos después de la orden: ' + res.json().measurements[0].value);",
+                  "});",
+                  "pm.sendRequest(pm.collectionVariables.get('baseUrl') + '/actuator/metrics/order.executor.pool.size', function(err, res) {",
+                  "    if (!res) return;",
+                  "    console.log('[HILOS] Pool size: ' + res.json().measurements[0].value);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 1,\n  \"productId\": 1,\n  \"quantity\": 2\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] },
+            "description": "Orden válida. Espera ~450ms. Devuelve 201.\nAbrí View > Console para ver los logs de hilos."
+          }
+        },
+        {
+          "name": "Error - USER_NOT_FOUND (userId=404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status es 422', function() { pm.response.to.have.status(422); });",
+                  "var json = pm.response.json();",
+                  "pm.test('Code es USER_NOT_FOUND', function() { pm.expect(json.code).to.eql('USER_NOT_FOUND'); });",
+                  "console.log('[ERROR] code=' + json.code + ' | message=' + json.message);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 404,\n  \"productId\": 1,\n  \"quantity\": 2\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] },
+            "description": "userId=404 es el magic number en UserClient. Falla en la fase paralela (~150ms). Devuelve 422 USER_NOT_FOUND."
+          }
+        },
+        {
+          "name": "Error - OUT_OF_STOCK (productId=99, stock=0)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status es 422', function() { pm.response.to.have.status(422); });",
+                  "var json = pm.response.json();",
+                  "pm.test('Code es OUT_OF_STOCK', function() { pm.expect(json.code).to.eql('OUT_OF_STOCK'); });",
+                  "console.log('[ERROR] code=' + json.code + ' | message=' + json.message);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 1,\n  \"productId\": 99,\n  \"quantity\": 1\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] },
+            "description": "productId=99 tiene stock=0. Falla en la fase paralela (~200ms). Devuelve 422 OUT_OF_STOCK."
+          }
+        },
+        {
+          "name": "Error - OUT_OF_STOCK (quantity>10, stock default=10)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status es 422', function() { pm.response.to.have.status(422); });",
+                  "var json = pm.response.json();",
+                  "pm.test('Code es OUT_OF_STOCK', function() { pm.expect(json.code).to.eql('OUT_OF_STOCK'); });",
+                  "console.log('[ERROR] code=' + json.code + ' | message=' + json.message);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 1,\n  \"productId\": 1,\n  \"quantity\": 11\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] },
+            "description": "Stock default = 10. quantity=11 lo supera. Falla en la fase paralela (~200ms). Devuelve 422 OUT_OF_STOCK."
+          }
+        },
+        {
+          "name": "Error - PAYMENT_FAILED (productId=13)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status es 422', function() { pm.response.to.have.status(422); });",
+                  "var json = pm.response.json();",
+                  "pm.test('Code es PAYMENT_FAILED', function() { pm.expect(json.code).to.eql('PAYMENT_FAILED'); });",
+                  "console.log('[ERROR] code=' + json.code + ' | message=' + json.message);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 1,\n  \"productId\": 13,\n  \"quantity\": 1\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] },
+            "description": "productId=13 lanza BusinessException en PaymentClient. El CircuitBreaker ignora este error (ignore-exceptions). Devuelve 422 PAYMENT_FAILED."
+          }
+        },
+        {
+          "name": "Error - PAYMENT_UNAVAILABLE por Timeout (productId=77)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status es 422', function() { pm.response.to.have.status(422); });",
+                  "var json = pm.response.json();",
+                  "pm.test('Code es PAYMENT_UNAVAILABLE', function() { pm.expect(json.code).to.eql('PAYMENT_UNAVAILABLE'); });",
+                  "console.log('[ERROR] code=' + json.code + ' | responseTime=' + pm.response.responseTime + 'ms');",
+                  "console.log('[INFO] TimeLimiter cortó a 600ms, Retry intentó 2 veces ~ 1200ms total');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 1,\n  \"productId\": 77,\n  \"quantity\": 1\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] },
+            "description": "productId=77 agrega 1000ms. El TimeLimiter corta a 600ms. El Retry reintenta 2 veces. Devuelve 422 PAYMENT_UNAVAILABLE."
+          }
+        },
+        {
+          "name": "Error - Validación: userId negativo (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status es 400', function() { pm.response.to.have.status(400); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": -1,\n  \"productId\": 1,\n  \"quantity\": 2\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] }
+          }
+        },
+        {
+          "name": "Error - Validación: campo faltante (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status es 400', function() { pm.response.to.have.status(400); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": 1,\n  \"quantity\": 2\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] }
+          }
+        },
+        {
+          "name": "Error - Validación: body vacío (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status es 400', function() { pm.response.to.have.status(400); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Pruebas de Carga",
+      "item": [
+        {
+          "name": "CircuitBreaker - Disparar apertura",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// ─────────────────────────────────────────────────────────────────",
+                  "// IMPORTANTE: Aumentá el timeout de scripts en Postman si hay error:",
+                  "// Settings > General > Script timeout in ms → ponelo en 10000",
+                  "// ─────────────────────────────────────────────────────────────────",
+                  "// Config del CB: minimum-number-of-calls=2, failure-rate-threshold=50%",
+                  "// → 2 fallos consecutivos son suficientes para abrir el circuito",
+                  "// Cada llamada con productId=77 tarda ~1200ms (600ms TimeLimiter x 2 Retry)",
+                  "// Total esperado: ~2600ms",
+                  "// ─────────────────────────────────────────────────────────────────",
+                  "",
+                  "var baseUrl = pm.collectionVariables.get('baseUrl');",
+                  "var orderReq = {",
+                  "    url: baseUrl + '/orders',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/json' },",
+                  "    body: { mode: 'raw', raw: '{\"userId\":1,\"productId\":77,\"quantity\":1}' }",
+                  "};",
+                  "",
+                  "console.log('[CB] ── Iniciando secuencia CircuitBreaker ──');",
+                  "console.log('[CB] Ventana: 4 llamadas | Mínimo: 2 | Umbral fallo: 50%');",
+                  "console.log('[CB] Enviando llamada 1/2 (espera ~1200ms)...');",
+                  "",
+                  "var t1 = Date.now();",
+                  "pm.sendRequest(orderReq, function(err1, res1) {",
+                  "    if (!res1) {",
+                  "        console.log('[CB] ERROR llamada 1: ' + (err1 ? err1.message : 'sin respuesta'));",
+                  "        return;",
+                  "    }",
+                  "    var ms1 = Date.now() - t1;",
+                  "    var code1 = '';",
+                  "    try { code1 = res1.json().code; } catch(e) {}",
+                  "    console.log('[CB] Llamada 1/2 → HTTP ' + res1.code + ' | ' + code1 + ' (' + ms1 + 'ms)');",
+                  "    console.log('[CB] Enviando llamada 2/2 (espera ~1200ms)...');",
+                  "",
+                  "    var t2 = Date.now();",
+                  "    pm.sendRequest(orderReq, function(err2, res2) {",
+                  "        if (!res2) {",
+                  "            console.log('[CB] ERROR llamada 2: ' + (err2 ? err2.message : 'sin respuesta'));",
+                  "            return;",
+                  "        }",
+                  "        var ms2 = Date.now() - t2;",
+                  "        var code2 = '';",
+                  "        try { code2 = res2.json().code; } catch(e) {}",
+                  "        console.log('[CB] Llamada 2/2 → HTTP ' + res2.code + ' | ' + code2 + ' (' + ms2 + 'ms)');",
+                  "        console.log('[CB] Umbral superado. Verificando circuito...');",
+                  "",
+                  "        var tConf = Date.now();",
+                  "        pm.sendRequest(orderReq, function(errC, resC) {",
+                  "            if (!resC) {",
+                  "                console.log('[CB] ERROR en confirmación: ' + (errC ? errC.message : 'sin respuesta'));",
+                  "                return;",
+                  "            }",
+                  "            var confMs = Date.now() - tConf;",
+                  "            var confCode = '';",
+                  "            try { confCode = resC.json().code; } catch(e) {}",
+                  "            console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');",
+                  "            console.log('[CB] Confirmación → HTTP ' + resC.code + ' en ' + confMs + 'ms | ' + confCode);",
+                  "            if (confMs < 300) {",
+                  "                console.log('[CB] CIRCUITO ABIERTO - no llegó al PaymentClient');",
+                  "                console.log('[CB] Se cerrará automáticamente en 2 segundos (wait-duration-in-open-state=2s)');",
+                  "            } else {",
+                  "                console.log('[CB] Circuito aún cerrado (' + confMs + 'ms). El wait de 2s puede haber expirado. Reintentá.');",
+                  "            }",
+                  "            console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');",
+                  "        });",
+                  "    });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/health", "host": ["{{baseUrl}}"], "path": ["actuator", "health"] },
+            "description": "INSTRUCCIONES:\n1. Abrí View > Console (Ctrl+Alt+C)\n2. Aumentá el timeout: Settings > General > Script timeout → 10000ms\n3. Presioná Send UNA sola vez\n\nEl script envía 2 llamadas lentas (productId=77) de forma secuencial.\nCon minimum-number-of-calls=2 y failure-rate-threshold=50%, 2 fallos consecutivos abren el circuito.\nLuego envía una 3ra llamada de confirmación: si responde en < 300ms el circuito está ABIERTO.\n\nTiempo total esperado: ~2600ms"
+          }
+        },
+        {
+          "name": "Hilos - Ver pool bajo carga (3 órdenes en paralelo)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// Dispara 3 órdenes normales SIN anidar los callbacks → corren en paralelo en el servidor",
+                  "// (~450ms cada una). A los 150ms consulta las métricas → debería ver 3+ hilos activos.",
+                  "",
+                  "var baseUrl = pm.collectionVariables.get('baseUrl');",
+                  "var normalOrder = {",
+                  "    url: baseUrl + '/orders',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/json' },",
+                  "    body: { mode: 'raw', raw: '{\"userId\":1,\"productId\":2,\"quantity\":1}' }",
+                  "};",
+                  "",
+                  "console.log('[CARGA] Disparando 3 órdenes en paralelo...');",
+                  "",
+                  "// Las 3 requests se lanzan sin anidar → el servidor las procesa en simultáneo",
+                  "pm.sendRequest(normalOrder, function(e, r) {",
+                  "    if (r) console.log('[CARGA] Orden A completada → HTTP ' + r.code);",
+                  "});",
+                  "pm.sendRequest(normalOrder, function(e, r) {",
+                  "    if (r) console.log('[CARGA] Orden B completada → HTTP ' + r.code);",
+                  "});",
+                  "pm.sendRequest(normalOrder, function(e, r) {",
+                  "    if (r) console.log('[CARGA] Orden C completada → HTTP ' + r.code);",
+                  "});",
+                  "",
+                  "// A los 150ms las 3 órdenes ya iniciaron su fase paralela interna.",
+                  "// Consultamos las métricas mientras todavía están procesando (~450ms total c/u).",
+                  "setTimeout(function() {",
+                  "    var metrics = [",
+                  "        'order.executor.active',",
+                  "        'order.executor.pool.size',",
+                  "        'order.executor.queue.size',",
+                  "        'order.executor.queue.remaining'",
+                  "    ];",
+                  "    var results = {};",
+                  "    var pending = metrics.length;",
+                  "",
+                  "    metrics.forEach(function(m) {",
+                  "        pm.sendRequest(baseUrl + '/actuator/metrics/' + m, function(err, res) {",
+                  "            if (!res) { pending--; return; }",
+                  "            results[m] = res.json().measurements[0].value;",
+                  "            pending--;",
+                  "            if (pending === 0) {",
+                  "                console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');",
+                  "                console.log('  SNAPSHOT DEL POOL (durante carga)');",
+                  "                console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');",
+                  "                console.log('  Hilos activos:       ' + results['order.executor.active'] + ' / 8');",
+                  "                console.log('  Hilos en pool:       ' + results['order.executor.pool.size'] + ' / 8');",
+                  "                console.log('  Tareas en cola:      ' + results['order.executor.queue.size'] + ' / 50');",
+                  "                console.log('  Espacio libre cola:  ' + results['order.executor.queue.remaining']);",
+                  "                console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');",
+                  "                var active = results['order.executor.active'];",
+                  "                if (active >= 3) {",
+                  "                    console.log('  RESULTADO: ' + active + ' hilos activos - se ven las 3 órdenes en vuelo');",
+                  "                } else {",
+                  "                    console.log('  RESULTADO: ' + active + ' hilos (puede que ya terminaron, intentá con delay menor)');",
+                  "                }",
+                  "            }",
+                  "        });",
+                  "    });",
+                  "}, 150);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/health", "host": ["{{baseUrl}}"], "path": ["actuator", "health"] },
+            "description": "INSTRUCCIONES:\n1. Abrí View > Console (Ctrl+Alt+C)\n2. Presioná Send\n\nEl script dispara 3 órdenes normales (~450ms c/u) sin anidar sus callbacks, por lo que el servidor las procesa en paralelo. A los 150ms consulta las métricas del executor y debería mostrar 3+ hilos activos simultáneamente.\n\nCada orden normal usa internamente 3 hilos para las llamadas paralelas (user/stock/price). Con 3 órdenes en simultáneo podrías ver hasta 9 hilos activos."
+          }
+        },
+        {
+          "name": "Hilos - Snapshot puntual del executor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var baseUrl = pm.collectionVariables.get('baseUrl');",
+                  "var metrics = [",
+                  "    'order.executor.active',",
+                  "    'order.executor.pool.size',",
+                  "    'order.executor.queue.size',",
+                  "    'order.executor.queue.remaining'",
+                  "];",
+                  "var results = {};",
+                  "var pending = metrics.length;",
+                  "",
+                  "metrics.forEach(function(m) {",
+                  "    pm.sendRequest(baseUrl + '/actuator/metrics/' + m, function(err, res) {",
+                  "        if (!res) { pending--; return; }",
+                  "        results[m] = res.json().measurements[0].value;",
+                  "        pending--;",
+                  "        if (pending === 0) {",
+                  "            var active = results['order.executor.active'];",
+                  "            var pool   = results['order.executor.pool.size'];",
+                  "            var queue  = results['order.executor.queue.size'];",
+                  "            var rem    = results['order.executor.queue.remaining'];",
+                  "            console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');",
+                  "            console.log('  SNAPSHOT DEL THREAD POOL');",
+                  "            console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');",
+                  "            console.log('  Hilos activos (ejecutando):  ' + active + ' / 8 max');",
+                  "            console.log('  Hilos en pool (vivos):       ' + pool + ' / 8 max');",
+                  "            console.log('  Tareas en cola (esperando):  ' + queue + ' / 50 max');",
+                  "            console.log('  Espacio libre en cola:       ' + rem);",
+                  "            console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');",
+                  "            if (active === 0)       console.log('  Estado: IDLE');",
+                  "            else if (active <= 4)   console.log('  Estado: NORMAL (' + active + ' hilos trabajando)');",
+                  "            else                    console.log('  Estado: ALTA CARGA (' + active + ' hilos activos)');",
+                  "        }",
+                  "    });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/health", "host": ["{{baseUrl}}"], "path": ["actuator", "health"] },
+            "description": "Abrí View > Console y presioná Send.\nMuestra el estado del thread pool en ese instante exacto.\nUsalo mientras tenés otras requests en vuelo (en otra pestaña) para capturar el pico de hilos."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Actuator - Métricas",
+      "item": [
+        {
+          "name": "Hilos activos del executor",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/metrics/order.executor.active", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "order.executor.active"] }
+          }
+        },
+        {
+          "name": "Tamaño actual del pool",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/metrics/order.executor.pool.size", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "order.executor.pool.size"] }
+          }
+        },
+        {
+          "name": "Tareas en cola",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/metrics/order.executor.queue.size", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "order.executor.queue.size"] }
+          }
+        },
+        {
+          "name": "Capacidad restante en la cola",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/metrics/order.executor.queue.remaining", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "order.executor.queue.remaining"] }
+          }
+        },
+        {
+          "name": "Duración de creación de órdenes",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/metrics/order.creation.duration", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "order.creation.duration"] }
+          }
+        },
+        {
+          "name": "Órdenes exitosas (counter)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/metrics/order.creation.success", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "order.creation.success"] }
+          }
+        },
+        {
+          "name": "Órdenes fallidas (counter con tag de código)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/metrics/order.creation.failure", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "order.creation.failure"] }
+          }
+        },
+        {
+          "name": "Todas las métricas (Prometheus scrape)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/prometheus", "host": ["{{baseUrl}}"], "path": ["actuator", "prometheus"] }
+          }
+        },
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/health", "host": ["{{baseUrl}}"], "path": ["actuator", "health"] }
+          }
+        }
+      ]
+    }
+  ]
+}

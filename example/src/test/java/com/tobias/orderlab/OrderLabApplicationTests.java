@@ -1,13 +1,12 @@
-package completable.future.example;
+package com.tobias.orderlab;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-class ExampleApplicationTests {
+class OrderLabApplicationTests {
 
 	@Test
 	void contextLoads() {
 	}
-
 }
